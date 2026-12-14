@@ -1,338 +1,242 @@
-/* =====================================================
-   HABTUNA 24 – Portfolio script (vanilla JavaScript)
-   1. SITE_CONFIG – the ONLY place you need to edit links
-   2. Link & status setup   3. Mobile navigation
-   4. Active section        5. Scroll reveal
-   6. Project filter        7. Back to top
-   8. Contact form          9. Footer year
-   ===================================================== */
-
+/* Behaviour only. Content lives in js/data.js. */
 (function () {
   "use strict";
+  const data = window.PORTFOLIO;
+  const $ = (id) => document.getElementById(id);
+  const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-  /* ---------- 1. SITE_CONFIG ----------
-     Fill in the values below as you get them. Leave a value as "" and
-     the matching link stays visibly disabled instead of pointing nowhere.
-     Nothing here has been invented: empty means "not supplied yet". */
-  const SITE_CONFIG = {
-    github: "https://github.com/habtuna24",   // TODO: verify this profile URL is correct
-    email: "hteklye005@gmail.com",
-    phone: "0984797673",                      // shown as typed; the call link converts 09... to +2519...
-    linkedin: "https://www.linkedin.com/in/habtamu-teklehaymanot-90222725a",                             // e.g. "https://www.linkedin.com/in/your-id"
-    telegram: "https://t.me/habtuna24",
-
-    // Optional: a form service endpoint (e.g. Formspree: "https://formspree.io/f/xxxxxxx").
-    // If empty, the contact form falls back to opening your email app (needs `email` above).
-    formEndpoint: "",
-
-    // For each project: github / demo URLs, and status = "completed" or "progress".
-    projects: {
-      project1: { github: "", demo: "", status: "" },
-      project2: { github: "", demo: "", status: "" },
-      project3: { github: "", demo: "", status: "" },
-      project4: { github: "", demo: "", status: "" },
-      project5: { github: "", demo: "", status: "" }
-    }
-  };
-
-  const prefersReducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-
-  /* ---------- 2. Link & status setup ---------- */
-
-  // Resolve a data-link key (e.g. "github", "project1-demo") to a URL, or "" if not supplied.
-  function resolveLink(key) {
-    if (key === "github" || key === "linkedin" || key === "telegram") return SITE_CONFIG[key];
-    if (key === "email") return SITE_CONFIG.email ? "mailto:" + SITE_CONFIG.email : "";
-    if (key === "phone") {
-      // Ethiopian local format 09XXXXXXXX -> international +2519XXXXXXXX for tel: links
-      const digits = SITE_CONFIG.phone.replace(/\D/g, "");
-      if (!digits) return "";
-      return "tel:" + (digits.charAt(0) === "0" ? "+251" + digits.slice(1) : "+" + digits);
-    }
-    const match = key.match(/^(project\d+)-(github|demo)$/);
-    if (match && SITE_CONFIG.projects[match[1]]) return SITE_CONFIG.projects[match[1]][match[2]];
-    return "";
+  function el(tag, props, ...children) {
+    const node = Object.assign(document.createElement(tag), props || {});
+    node.append(...children.filter(Boolean));
+    return node;
   }
-
-  function disableLink(el) {
-    el.removeAttribute("href");
-    el.removeAttribute("target");
-    el.classList.add("is-disabled");
-    el.setAttribute("aria-disabled", "true");
-    el.setAttribute("tabindex", "-1");
-    el.title = "Not available yet";
-  }
-
-  document.querySelectorAll("[data-link]").forEach(function (el) {
-    const url = resolveLink(el.dataset.link);
-    if (url) {
-      el.href = url;
-      if (url.indexOf("mailto:") === 0 || url.indexOf("tel:") === 0) el.removeAttribute("target");
-      // Replace placeholder text with the real value when it is a text link.
-      if (el.dataset.text) {
-        const text = el.dataset.text;
-        el.textContent = text === "email" ? SITE_CONFIG.email
-          : text === "phone" ? SITE_CONFIG.phone
-          : url.replace(/^https?:\/\/(www\.)?/, "");
-      }
-    } else {
-      // Hero social icons with no URL are hidden instead of shown disabled.
-      const socialItem = el.classList.contains("social") ? el.closest("li") : null;
-      if (socialItem) socialItem.hidden = true; else disableLink(el);
-    }
+  const chips = (items) => el("ul", { className: "chips" }, ...items.map((t) => el("li", { textContent: t })));
+  const list = (items) => el("ul", { className: "features" }, ...items.map((t) => el("li", { textContent: t })));
+  const block = (label, content) => content && el("div", {}, el("span", { className: "label", textContent: label }), content);
+  const text = (t) => t && el("p", { textContent: t });
+  const extLink = (label, href) => href && el("a", { className: "btn", href, textContent: label, target: "_blank", rel: "noopener noreferrer" });
+  const image = (p, i, className) => el("img", {
+    src: "images/projects/" + p.shots[i][0] + ".webp",
+    alt: p.title + ": " + p.shots[i][1],
+    loading: "lazy", decoding: "async", className: className || ""
   });
 
-  /* ---------- 2b. Light / dark theme ----------
-     The saved choice is applied by a tiny script in <head> (no flash).
-     This part handles the toggle button and remembers the choice. */
-  const themeToggle = document.getElementById("themeToggle");
-  const themeColorMeta = document.querySelector('meta[name="theme-color"]');
+  /* ---------- Render ---------- */
+  data.skills.forEach((group) => {
+    $("skillsList").append(el("article", { className: "skill reveal" },
+      el("h3", { textContent: group.title }),
+      group.items.length ? chips(group.items) : text(group.note)));
+  });
 
+  data.learning.forEach((item) => {
+    $("learningList").append(el("li", { className: "reveal" },
+      el("h3", { textContent: item.name }), text(item.note)));
+  });
+
+  const cards = data.projects.map((p) => {
+    const terminal = p.type === "terminal";
+    const stage = el("button", { type: "button", className: "stage" + (terminal ? " stage--terminal" : "") });
+    stage.setAttribute("aria-label", "View details of " + p.title);
+    if (!p.shots.length) stage.append(el("span", { className: "stage__empty", textContent: p.demo ? "Open the live demo to see it" : p.title }));
+    else if (terminal) stage.append(el("span", { className: "window" }, image(p, 0)));
+    else stage.append(image(p, 0, "phone"), image(p, 1, "phone"));
+    stage.addEventListener("click", () => openDetails(p, stage));
+
+    const details = el("button", { type: "button", className: "btn btn--primary", textContent: "Project details" });
+    details.addEventListener("click", () => openDetails(p, details));
+
+    const card = el("article", { className: "project reveal" + (p.featured ? " is-featured" : "") },
+      stage,
+      el("div", { className: "project__body" },
+        el("span", { className: "status", textContent: p.status }),
+        el("h3", { textContent: p.title }),
+        text(p.summary),
+        block("Problem", text(p.problem)),
+        block("Main features", list(p.features.slice(0, 3))),
+        block("My contribution", text(p.contribution)),
+        chips(p.tech),
+        el("div", { className: "project__links" }, details, extLink("GitHub", p.repo), extLink("Live demo", p.demo))));
+    card.dataset.categories = p.categories.join(" ");
+    $("projectList").append(card);
+    return card;
+  });
+
+  /* ---------- Project details dialog ---------- */
+  const modal = $("modal");
+  let opener = null;
+
+  function openDetails(p, from) {
+    opener = from;
+    const close = el("button", { type: "button", className: "btn", textContent: "Close" });
+    close.addEventListener("click", () => modal.close());
+
+    const gallery = el("div", { className: "gallery" + (p.type === "terminal" ? " gallery--terminal" : ""), tabIndex: 0 },
+      ...p.shots.map((s, i) => el("figure", {}, image(p, i), el("figcaption", { textContent: s[1] + " (" + (i + 1) + " of " + p.shots.length + ")" }))));
+    gallery.setAttribute("aria-label", "Screenshots, scroll sideways for more");
+
+    const step = (dir, label) => {
+      const b = el("button", { type: "button", className: "icon-btn", textContent: dir < 0 ? "‹" : "›" });
+      b.setAttribute("aria-label", label);
+      b.addEventListener("click", () => gallery.scrollBy({ left: dir * gallery.firstElementChild.offsetWidth, behavior: reduced ? "auto" : "smooth" }));
+      return b;
+    };
+
+    const many = p.shots.length > 1;
+    modal.replaceChildren(
+      el("div", { className: "modal__head" }, el("h2", { id: "modalTitle", textContent: p.title }), close),
+      el("div", { className: "modal__body" },
+        p.shots.length > 0 && gallery,
+        many && el("div", { className: "gallery-nav" }, step(-1, "Previous screenshot"), step(1, "Next screenshot")),
+        el("span", { className: "status", textContent: p.status }),
+        text(p.summary),
+        block("Problem", text(p.problem)),
+        block("Features", list(p.features)),
+        block("My contribution", text(p.contribution)),
+        chips(p.tech),
+        p.note && el("p", { className: "note", textContent: p.note }),
+        (p.repo || p.demo) && el("div", { className: "actions" }, extLink("GitHub", p.repo), extLink("Live demo", p.demo))));
+    modal.showModal();
+    modal.scrollTop = 0;
+    document.body.classList.add("modal-open");
+  }
+  modal.addEventListener("click", (e) => { if (e.target === modal) modal.close(); });
+  modal.addEventListener("close", () => {
+    document.body.classList.remove("modal-open");
+    if (opener) opener.focus({ preventScroll: true });
+  });
+
+  /* ---------- Filtering ---------- */
+  const filters = document.querySelectorAll("[data-filter]");
+  filters.forEach((button) => button.addEventListener("click", () => {
+    const f = button.dataset.filter;
+    filters.forEach((b) => b.setAttribute("aria-pressed", String(b === button)));
+    let shown = 0;
+    cards.forEach((card) => {
+      const show = f === "all" || card.dataset.categories.split(" ").includes(f);
+      card.hidden = !show;
+      if (show) { shown++; card.classList.add("is-visible"); }
+    });
+    $("filterStatus").textContent = shown + " projects shown";
+  }));
+
+  /* ---------- Theme ---------- */
+  const themeToggle = $("themeToggle");
   function applyTheme(theme) {
-    document.documentElement.setAttribute("data-theme", theme);
-    themeToggle.setAttribute("aria-label", theme === "light" ? "Switch to dark theme" : "Switch to light theme");
-    if (themeColorMeta) themeColorMeta.setAttribute("content", theme === "light" ? "#F8FAFC" : "#0B1120");
+    document.documentElement.dataset.theme = theme;
+    themeToggle.setAttribute("aria-label", "Switch to " + (theme === "light" ? "dark" : "light") + " theme");
+    document.querySelector('meta[name="theme-color"]').content = theme === "light" ? "#f7f9fd" : "#0a101f";
   }
-
-  applyTheme(document.documentElement.getAttribute("data-theme") === "light" ? "light" : "dark");
-
-  themeToggle.addEventListener("click", function () {
-    const next = document.documentElement.getAttribute("data-theme") === "light" ? "dark" : "light";
+  applyTheme(document.documentElement.dataset.theme === "light" ? "light" : "dark");
+  themeToggle.addEventListener("click", () => {
+    const next = document.documentElement.dataset.theme === "light" ? "dark" : "light";
     applyTheme(next);
-    try { localStorage.setItem("habtuna-theme", next); } catch (e) { /* storage blocked: theme still switches */ }
+    try { localStorage.setItem("habtuna-theme", next); } catch (e) { /* storage blocked */ }
   });
 
-  // Project status badges (Completed / In Progress) – stays "to confirm" until set in config.
-  document.querySelectorAll("[data-status]").forEach(function (badge) {
-    const project = SITE_CONFIG.projects[badge.dataset.status];
-    if (!project) return;
-    if (project.status === "completed") {
-      badge.textContent = "Completed";
-      badge.classList.add("status--completed");
-    } else if (project.status === "progress") {
-      badge.textContent = "In Progress";
-      badge.classList.add("status--progress");
-    }
-  });
-
-  /* ---------- 3. Mobile navigation ---------- */
-  const navToggle = document.getElementById("navToggle");
-  const navMenu = document.getElementById("navMenu");
-
+  /* ---------- Mobile menu ---------- */
+  const navToggle = $("navToggle");
+  const navMenu = $("navMenu");
+  const isOpen = () => navToggle.getAttribute("aria-expanded") === "true";
   function setMenu(open) {
     navMenu.classList.toggle("is-open", open);
     navToggle.setAttribute("aria-expanded", String(open));
     navToggle.setAttribute("aria-label", open ? "Close menu" : "Open menu");
   }
+  navToggle.addEventListener("click", () => setMenu(!isOpen()));
+  navMenu.addEventListener("click", (e) => { if (e.target.closest("a")) setMenu(false); });
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && isOpen()) { setMenu(false); navToggle.focus(); } });
+  document.addEventListener("click", (e) => { if (!e.target.closest(".site-header")) setMenu(false); });
 
-  navToggle.addEventListener("click", function () {
-    setMenu(navToggle.getAttribute("aria-expanded") !== "true");
-  });
-  // Close after choosing a link, pressing Escape, or tapping outside the header.
-  navMenu.addEventListener("click", function (e) { if (e.target.closest("a")) setMenu(false); });
-  document.addEventListener("keydown", function (e) { if (e.key === "Escape") setMenu(false); });
-  document.addEventListener("click", function (e) {
-    if (!e.target.closest(".site-header")) setMenu(false);
-  });
-
-  /* ---------- 4. Active section highlighting ---------- */
-  const navLinks = Array.from(document.querySelectorAll(".nav__link"));
-  const sections = navLinks
-    .map(function (link) { return document.querySelector(link.getAttribute("href")); })
-    .filter(Boolean);
-
-  function setActive(id) {
-    navLinks.forEach(function (link) {
-      const active = link.getAttribute("href") === "#" + id;
-      link.classList.toggle("is-active", active);
-      if (active) link.setAttribute("aria-current", "true"); else link.removeAttribute("aria-current");
+  /* ---------- Active section and back to top ---------- */
+  const navLinks = [...document.querySelectorAll(".nav__link")];
+  const toTop = $("toTop");
+  function onScroll() {
+    let current = null;
+    navLinks.forEach((link) => {
+      if (document.querySelector(link.hash).getBoundingClientRect().top <= window.innerHeight * 0.4) current = link;
     });
-  }
-
-  if ("IntersectionObserver" in window) {
-    // A section counts as "current" when it crosses the middle band of the viewport.
-    const sectionObserver = new IntersectionObserver(function (entries) {
-      entries.forEach(function (entry) {
-        if (entry.isIntersecting) setActive(entry.target.id);
-      });
-    }, { rootMargin: "-45% 0px -50% 0px" });
-    sections.forEach(function (s) { sectionObserver.observe(s); });
-  }
-
-  /* ---------- 5. Scroll reveal (disabled for reduced motion) ---------- */
-  const revealEls = document.querySelectorAll(".reveal");
-
-  if (prefersReducedMotion || !("IntersectionObserver" in window)) {
-    revealEls.forEach(function (el) { el.classList.add("is-visible"); });
-  } else {
-    const revealObserver = new IntersectionObserver(function (entries, observer) {
-      entries.forEach(function (entry) {
-        if (entry.isIntersecting) {
-          entry.target.classList.add("is-visible");
-          observer.unobserve(entry.target);
-        }
-      });
-    }, { threshold: 0.12 });
-    revealEls.forEach(function (el) { revealObserver.observe(el); });
-  }
-
-  /* ---------- Project image galleries (swipe or use arrows) ---------- */
-  document.querySelectorAll(".gallery").forEach(function (gallery) {
-    const track = gallery.querySelector(".gallery__track");
-    const prev = gallery.querySelector(".gallery__btn--prev");
-    const next = gallery.querySelector(".gallery__btn--next");
-    const count = gallery.querySelector(".gallery__count");
-    const total = track.children.length;
-
-    function current() {
-      return track.clientWidth ? Math.round(track.scrollLeft / track.clientWidth) : 0;
-    }
-    function update() {
-      const i = current();
-      count.textContent = (i + 1) + " / " + total;
-      prev.disabled = i === 0;
-      next.disabled = i === total - 1;
-    }
-    function go(step) {
-      track.scrollTo({ left: (current() + step) * track.clientWidth, behavior: prefersReducedMotion ? "auto" : "smooth" });
-    }
-    prev.addEventListener("click", function () { go(-1); });
-    next.addEventListener("click", function () { go(1); });
-    track.addEventListener("scroll", update, { passive: true });
-    update();
-  });
-
-  /* ---------- 6. Project filtering ---------- */
-  const filterButtons = document.querySelectorAll(".filter");
-  const projectCards = document.querySelectorAll(".project-card");
-  const emptyNote = document.getElementById("projectsEmpty");
-
-  filterButtons.forEach(function (button) {
-    button.addEventListener("click", function () {
-      const filter = button.dataset.filter;
-      let visibleCount = 0;
-
-      filterButtons.forEach(function (b) {
-        const active = b === button;
-        b.classList.toggle("is-active", active);
-        b.setAttribute("aria-pressed", String(active));
-      });
-
-      projectCards.forEach(function (card) {
-        const techs = card.dataset.tech.split(" ");
-        const show = filter === "all" || techs.indexOf(filter) !== -1;
-        card.hidden = !show;
-        if (show) {
-          card.classList.add("is-visible"); // make sure revealed cards are never left invisible
-          visibleCount++;
-        }
-      });
-
-      emptyNote.hidden = visibleCount > 0;
-    });
-  });
-
-  /* ---------- 7. Back to top ---------- */
-  const toTop = document.getElementById("toTop");
-
-  window.addEventListener("scroll", function () {
+    if (window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 4) current = navLinks[navLinks.length - 1];
+    navLinks.forEach((link) => link === current ? link.setAttribute("aria-current", "location") : link.removeAttribute("aria-current"));
     toTop.hidden = window.scrollY < 600;
-  }, { passive: true });
-
-  toTop.addEventListener("click", function () {
-    window.scrollTo({ top: 0 }); // smoothness comes from CSS, which respects reduced motion
-    document.getElementById("home").focus({ preventScroll: true });
+  }
+  window.addEventListener("scroll", onScroll, { passive: true });
+  onScroll();
+  toTop.addEventListener("click", () => {
+    window.scrollTo({ top: 0 });
+    $("home").focus({ preventScroll: true });
   });
 
-  /* ---------- 8. Contact form ----------
-     Honest behaviour – the form never claims a message was sent unless it was:
-     - formEndpoint set  -> posts to the form service and reports the real result
-     - only email set    -> opens the visitor's email app with the message filled in
-     - neither set       -> tells the visitor the form is not connected yet */
-  const form = document.getElementById("contactForm");
-  const statusEl = document.getElementById("formStatus");
-  const noteEl = document.getElementById("formNote");
-
-  if (SITE_CONFIG.formEndpoint) {
-    noteEl.textContent = "Your message is sent through a secure form service.";
-  } else if (SITE_CONFIG.email) {
-    noteEl.textContent = "This opens your email app with the message ready to send.";
+  /* ---------- Scroll reveal ---------- */
+  const reveals = document.querySelectorAll(".reveal");
+  if (reduced || !("IntersectionObserver" in window)) {
+    reveals.forEach((n) => n.classList.add("is-visible"));
   } else {
-    noteEl.textContent = "Setup needed: add an email or form endpoint in js/script.js to activate this form.";
+    const observer = new IntersectionObserver((entries) => entries.forEach((entry) => {
+      if (!entry.isIntersecting) return;
+      entry.target.classList.add("is-visible");
+      observer.unobserve(entry.target);
+    }), { rootMargin: "0px 0px -40px 0px" });
+    reveals.forEach((n) => observer.observe(n));
   }
 
-  function showStatus(message, type) {
-    statusEl.textContent = message;
-    statusEl.className = "form-status " + (type || "");
+  /* ---------- Contact form ----------
+     Only reports "sent" when a form service really accepts the message. */
+  const form = $("contactForm");
+  const status = $("formStatus");
+  const { email, formEndpoint } = data.contact;
+  const say = (message, type) => { status.textContent = message; status.className = "form__status " + (type || ""); };
+
+  if (formEndpoint) {
+    $("formNote").textContent = "Your message is sent through a form service.";
+    $("submitBtn").textContent = "Send message";
   }
 
-  form.addEventListener("submit", function (e) {
-    e.preventDefault();
-
-    // Basic validation with clear feedback
-    let firstInvalid = null;
-    ["name", "email", "message"].forEach(function (field) {
-      const input = form.elements[field];
-      const valid = input.value.trim() !== "" && input.checkValidity();
-      input.classList.toggle("is-invalid", !valid);
-      input.setAttribute("aria-invalid", String(!valid));
-      if (!valid && !firstInvalid) firstInvalid = input;
+  function validated() {
+    let first = null;
+    ["name", "email", "message"].forEach((name) => {
+      const input = form.elements[name];
+      const ok = input.value.trim() !== "" && input.checkValidity();
+      input.setAttribute("aria-invalid", String(!ok));
+      if (!ok && !first) first = input;
     });
-    if (firstInvalid) {
-      showStatus("Please fill in every field with valid information.", "is-error");
-      firstInvalid.focus();
+    if (first) { say("Please complete every field and use a valid email address.", "is-error"); first.focus(); return null; }
+    return Object.fromEntries(["name", "email", "message"].map((n) => [n, form.elements[n].value.trim()]));
+  }
+  const compose = (v) => v.message + "\n\n" + v.name + " (" + v.email + ")";
+
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const v = validated();
+    if (!v) return;
+    if (!formEndpoint) {
+      window.location.href = "mailto:" + email + "?subject=" + encodeURIComponent("Portfolio message from " + v.name) + "&body=" + encodeURIComponent(compose(v));
+      say("Nothing is sent until you press send in your email app. If no app opened, use Copy message and email " + email + ".");
       return;
     }
-
-    const data = {
-      name: form.elements.name.value.trim(),
-      email: form.elements.email.value.trim(),
-      message: form.elements.message.value.trim()
-    };
-
-    if (SITE_CONFIG.formEndpoint) {
-      showStatus("Sending...", "");
-      fetch(SITE_CONFIG.formEndpoint, {
-        method: "POST",
-        headers: { "Content-Type": "application/json", "Accept": "application/json" },
-        body: JSON.stringify(data)
-      }).then(function (response) {
-        if (!response.ok) throw new Error("Request failed");
-        form.reset();
-        showStatus("Thank you! Your message was sent.", "is-ok");
-      }).catch(function () {
-        showStatus("Sorry, the message could not be sent. Please try again later.", "is-error");
-      });
-    } else if (SITE_CONFIG.email) {
-      const subject = encodeURIComponent("Portfolio message from " + data.name);
-      const body = encodeURIComponent(data.message + "\n\n" + data.name + " (" + data.email + ")");
-      window.location.href = "mailto:" + SITE_CONFIG.email + "?subject=" + subject + "&body=" + body;
-      showStatus("Your email app should open now. Press send there to deliver your message.", "is-ok");
-    } else {
-      showStatus("This form is not connected yet, so nothing was sent.", "is-error");
+    $("submitBtn").disabled = true;
+    say("Sending…");
+    try {
+      const response = await fetch(formEndpoint, { method: "POST", headers: { "Content-Type": "application/json", Accept: "application/json" }, body: JSON.stringify(v) });
+      if (!response.ok) throw new Error(response.status);
+      form.reset();
+      say("Your message was sent. Thank you.", "is-ok");
+    } catch (err) {
+      say("The message could not be sent. Please email " + email + " instead.", "is-error");
+    } finally {
+      $("submitBtn").disabled = false;
     }
   });
 
-  /* ---------- 8b. Profile photo tilt (mouse only, skipped for reduced motion) ---------- */
-  const photoArea = document.querySelector(".hero__photo");
-  const photoFrame = document.querySelector(".photo-frame");
+  $("copyBtn").addEventListener("click", async () => {
+    const v = validated();
+    if (!v) return;
+    try {
+      await navigator.clipboard.writeText(compose(v));
+      say("Message copied. Paste it into an email to " + email + ".", "is-ok");
+    } catch (err) {
+      say("Copying is blocked in this browser. Select your message and copy it manually.", "is-error");
+    }
+  });
 
-  if (photoArea && photoFrame && !prefersReducedMotion) {
-    photoArea.addEventListener("pointermove", function (e) {
-      if (e.pointerType !== "mouse") return; // touch screens keep the plain float animation
-      const rect = photoFrame.getBoundingClientRect();
-      // Position of the cursor relative to the photo centre, from -0.5 to +0.5
-      const x = (e.clientX - rect.left) / rect.width - 0.5;
-      const y = (e.clientY - rect.top) / rect.height - 0.5;
-      photoFrame.style.setProperty("--tilt-y", (x * 14).toFixed(1) + "deg");
-      photoFrame.style.setProperty("--tilt-x", (-y * 14).toFixed(1) + "deg");
-    });
-    photoArea.addEventListener("pointerleave", function () {
-      photoFrame.style.setProperty("--tilt-x", "0deg");
-      photoFrame.style.setProperty("--tilt-y", "0deg");
-    });
-  }
-
-  /* ---------- 9. Footer year ---------- */
-  document.getElementById("year").textContent = new Date().getFullYear();
+  $("year").textContent = new Date().getFullYear();
 })();
